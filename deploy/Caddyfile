@@ -25,3 +25,10 @@
 		reverse_proxy clipper:8765
 	}
 }
+
+# The shortanimations app (its own Compose project, reached over the "edge"
+# network). It has its own sign-in, so no password here.
+animations.vsrppl.com {
+	encode gzip
+	reverse_proxy shortanimations-web:3000
+}

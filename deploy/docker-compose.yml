@@ -28,6 +28,8 @@ services:
     image: caddy:2
     restart: unless-stopped
     depends_on: [clipper]
+    # "edge" is shared with other apps on this server that this Caddy serves.
+    networks: [default, edge]
     ports:
       - "80:80"
       - "443:443"
@@ -47,3 +49,7 @@ services:
 volumes:
   caddy_data: {}
   caddy_config: {}
+
+networks:
+  edge:
+    external: true   # created by deploy.sh

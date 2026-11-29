@@ -62,6 +62,7 @@ ssh_ "set -e; cd $REMOTE
   printf 'basic_auth {\n\tadmin %s\n}\n' \"\$HASH\" > secrets/auth.caddy
   chmod 600 secrets/auth.caddy
   cd deploy
+  sudo docker network inspect edge >/dev/null 2>&1 || sudo docker network create edge >/dev/null
   sudo docker compose up -d --build --remove-orphans
   sudo docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
   sudo docker compose ps" < "$PW_FILE"
