@@ -11,6 +11,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+UPLOADS = "uploads"  # the built-in channel for videos uploaded on the dashboard
 
 DEFAULTS: dict = {
     "paths": {
@@ -232,6 +233,16 @@ DEFAULTS: dict = {
         "token_file": "secrets/tiktok_token.json",
         "mode": "inbox",  # inbox = lands in TikTok drafts; direct needs an audited app
     },
+    "uploads": {  # videos uploaded on the dashboard, posted to their own accounts
+        "display_name": "Uploads",
+        "youtube_token_file": "secrets/youtube_uploads.json",  # clipper auth youtube --channel uploads
+        "youtube_category_id": "22",  # People & Blogs
+        "instagram_user_id": "",  # clipper instagram-accounts
+        "zoom": 1.0,  # >1 crops the sides
+        "credit_overlay": False,
+        "captions": False,  # true burns captions and the hook into the video
+        "max_gb": 4,
+    },
     "campaigns": [],
     "channels": [],
 }
@@ -314,6 +325,8 @@ def priority_order(cfg: dict, col: str = "channel") -> str:
 
 
 def channel(cfg: dict, login: str) -> dict | None:
+    if login.lower() == UPLOADS:  # not in [[channels]]: nothing to record or harvest
+        return {**cfg.get("uploads", DEFAULTS["uploads"]), "login": UPLOADS, "permission": "own"}
     for ch in cfg.get("channels", []):
         if ch.get("login", "").lower() == login.lower():
             return ch

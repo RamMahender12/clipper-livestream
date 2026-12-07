@@ -349,7 +349,7 @@ def expire_stale(db: DB, cfg: dict, now: float | None = None) -> list[str]:
         return lines
     stale = db.query(
         "SELECT id, updated_at FROM clips WHERE status = 'ready' AND COALESCE(decided_by, '') != 'human' "
-        "AND created_at < ?", (now - expire,))
+        "AND channel != 'uploads' AND created_at < ?", (now - expire,))
     for r in stale:
         if db.update_if("clips", r["id"], {"status": "ready", "updated_at": r["updated_at"]},
                         status="rejected", decided_by="auto", decided_at=now,
@@ -381,7 +381,7 @@ def run_once(db: DB, cfg: dict, dry_run: bool = False) -> list[str]:
     approved_today = approved_in_last_day(db, now)
     rows = db.query(
         "SELECT c.*, s.top_terms AS spike_terms FROM clips c LEFT JOIN spikes s ON s.id = c.spike_id "
-        "WHERE c.status = 'ready' AND COALESCE(c.decided_by, '') != 'human' "
+        "WHERE c.status = 'ready' AND c.channel != 'uploads' AND COALESCE(c.decided_by, '') != 'human' "
         "AND (c.auto_checked_at IS NULL OR c.auto_checked_at < c.updated_at) "
         f"ORDER BY {config_mod.priority_order(cfg, 'c.channel')}c.score DESC LIMIT ?", (int(acfg.get("batch", 10)),))
     for row in rows:

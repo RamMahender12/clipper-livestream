@@ -80,6 +80,9 @@ def can_post(cfg: dict, channel_cfg: dict | None, clip: dict, platform: str) -> 
         return False, "not approved by a human yet"
     if why := before_release(cfg, clip):
         return False, why
+    upload = (channel_cfg or {}).get("login") == config_mod.UPLOADS
+    if upload and platform == "export":  # else a local copy counts as "posted" before accounts exist
+        return False, "uploads only post to their own YouTube and Instagram"
     if clip.get("spoiler_risk") == "high":
         return False, "flagged as a story spoiler"
     if clip.get("unsafe"):
@@ -87,7 +90,7 @@ def can_post(cfg: dict, channel_cfg: dict | None, clip: dict, platform: str) -> 
     if platform != "export" and filler_packaging(clip):
         return False, "filler hook and caption (AI was over budget): waiting for the AI rewrite"
     min_q = int(cfg.get("posting", {}).get("instagram_min_quality", 0))
-    if platform == "instagram" and int(clip.get("quality") or 0) < min_q:
+    if platform == "instagram" and not upload and int(clip.get("quality") or 0) < min_q:
         return False, f"AI quality {clip.get('quality') or 0}/10 is under Instagram's bar of {min_q}"
     if kind == "campaign":
         camp = config_mod.campaign(cfg, detail)

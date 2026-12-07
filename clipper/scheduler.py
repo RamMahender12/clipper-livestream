@@ -154,7 +154,7 @@ def waiting_reasons(db: DB, cfg: dict) -> dict[int, list[str]]:
     for clip in _approved(db, cfg):
         lines = out.setdefault(clip["id"], [])
         ch = config_mod.channel(cfg, clip["channel"])
-        left = veto - (now - (clip.get("decided_at") or 0)) if clip.get("decided_by") == "auto" else 0
+        left = veto - (now - (clip.get("decided_at") or 0)) if clip.get("decided_by") in ("auto", "upload") else 0
         for platform in cfg["posting"]["platforms"]:
             name = PLATFORM_NAMES.get(platform, platform)
             prev = db.one("SELECT status, retry_at, error FROM posts WHERE clip_id = ? AND platform = ?",
@@ -229,7 +229,7 @@ def _post_once(db: DB, cfg: dict) -> list[str]:
             # already there, or a failure that isn't safe (or not yet time) to try again
             if prev and not (prev["status"] == "error" and prev["retry_at"] and prev["retry_at"] <= time.time()):
                 continue
-            if clip.get("decided_by") == "auto" and time.time() - (clip.get("decided_at") or 0) < veto:
+            if clip.get("decided_by") in ("auto", "upload") and time.time() - (clip.get("decided_at") or 0) < veto:
                 continue  # still inside the undo window
             ch = config_mod.channel(cfg, clip["channel"])
             allowed, _ = guardrails.can_post(cfg, ch, clip, platform)
@@ -255,7 +255,8 @@ def _post_once(db: DB, cfg: dict) -> list[str]:
             camp = guardrails.campaign_for(cfg, ch)
             meta = PostMeta(
                 title=clip["title"] or f"GTA 6 clip #{clip['id']}",
-                caption=with_question(clip["caption"] or "", clip["id"]),
+                caption=(clip["caption"] or "") if clip["channel"] == config_mod.UPLOADS  # its questions are GTA ones
+                else with_question(clip["caption"] or "", clip["id"]),
                 hashtags=with_required_tags(ch, camp, clip["hashtags"]),
                 is_paid_promotion=bool(camp and camp.get("paid_promotion", True)),
                 clip_id=clip["id"],
@@ -264,7 +265,7 @@ def _post_once(db: DB, cfg: dict) -> list[str]:
             # uploads earlier in this pass take minutes: you may have undone or rejected it meanwhile
             now_row = db.one("SELECT status, decided_by, decided_at FROM clips WHERE id = ?", (clip["id"],))
             if not now_row or now_row["status"] != "approved" or (
-                    now_row["decided_by"] == "auto" and time.time() - (now_row["decided_at"] or 0) < veto):
+                    now_row["decided_by"] in ("auto", "upload") and time.time() - (now_row["decided_at"] or 0) < veto):
                 continue
             result = pub.publish(Path(clip["final_path"]), meta)
             # the channel's current campaign: a clip cut before joining still counts

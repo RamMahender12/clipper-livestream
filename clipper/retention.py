@@ -80,7 +80,7 @@ def prune_media(db: DB, cfg: dict, now: float | None = None, low_disk: bool | No
         gone = c["status"] == "posted" and c["id"] in online
         src = Path(c["source"] or "")
         if (c["source"] and c["source"] not in live and (gone or age >= raw_age)
-                and _inside(src, data / "raw") and src.is_file()):
+                and (_inside(src, data / "raw") or _inside(src, data / "uploads")) and src.is_file()):
             remove(src)
             out["raw"] += 1
         keep_days = s["posted_days"] if c["status"] == "posted" else s["rejected_days"]
@@ -130,7 +130,8 @@ def purge_rejected(db: DB, cfg: dict, drive_delete=None) -> int:
                 log.warning("clip %s: Drive delete failed, retrying next pass: %s", c["id"], str(exc)[:200])
                 continue
         src = Path(c["source"] or "")
-        if c["source"] and c["source"] not in keep_src and _inside(src, data / "raw") and src.is_file():
+        if (c["source"] and c["source"] not in keep_src and src.is_file()
+                and (_inside(src, data / "raw") or _inside(src, data / "uploads"))):
             src.unlink(missing_ok=True)
         if c["final_path"]:
             folder = Path(c["final_path"]).parent

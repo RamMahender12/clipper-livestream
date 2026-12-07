@@ -72,6 +72,19 @@ CREATE TABLE IF NOT EXISTS posts (
     stats_at REAL,
     UNIQUE (clip_id, platform)
 );
+CREATE TABLE IF NOT EXISTS uploads (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL,
+    mode TEXT DEFAULT 'approve',  -- approve | auto
+    count INTEGER DEFAULT 5,
+    seconds INTEGER DEFAULT 60,
+    note TEXT DEFAULT '',
+    status TEXT DEFAULT 'waiting',  -- waiting -> working -> done | failed
+    clips INTEGER DEFAULT 0,
+    error TEXT DEFAULT '',
+    created_at REAL NOT NULL
+);
 CREATE INDEX IF NOT EXISTS clips_status ON clips(status);
 CREATE INDEX IF NOT EXISTS posts_platform ON posts(platform, posted_at);
 """

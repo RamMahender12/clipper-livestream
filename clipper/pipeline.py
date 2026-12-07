@@ -64,7 +64,8 @@ def process_clip(db: DB, cfg: dict, clip: dict) -> None:
 
     # 0. one frame, Haiku: is this GTA 6 at all? Giveaways, IRL and other games stop here, before
     # transcription, packaging, the render and the full video check
-    if why := quick_game_check(db, cfg, clip, src, start, dur):
+    upload = clip["channel"] == config_mod.UPLOADS  # any subject: no GTA 6 checks, no quality floor
+    if not upload and (why := quick_game_check(db, cfg, clip, src, start, dur)):
         _finish(db, clip_id, status="rejected", decided_by="auto", decided_at=time.time(),
                 decision_note=f"Dropped: {why}"[:1500])
         log.info("clip %s dropped by the quick game check", clip_id)
@@ -116,7 +117,7 @@ def process_clip(db: DB, cfg: dict, clip: dict) -> None:
         from . import twitch_clips
 
         strong_viewer = not clip.get("spike_id") and twitch_clips.evidence(cfg, clip) == "strong"
-        if meta.source != "template" and meta.quality < floor and not strong_viewer:
+        if not upload and meta.source != "template" and meta.quality < floor and not strong_viewer:
             _finish(db, clip_id, status="rejected", decided_by="auto", decided_at=time.time(),
                     decision_note=f"Weak moment: Claude rated it {meta.quality}/10 from the transcript "
                                   f"(needs {floor} to be rendered and reviewed)")
@@ -192,6 +193,9 @@ def _to_drive(db: DB, cfg: dict, clip_id: int) -> None:
 
 def check_and_finish(db: DB, cfg: dict, clip_id: int, own_hook: bool) -> None:
     """The steps after a render: video check, cut violence and music, sharper hook, then ready."""
+    if db.one("SELECT channel FROM clips WHERE id = ?", (clip_id,))["channel"] == config_mod.UPLOADS:
+        finish_upload(db, cfg, clip_id, own_hook)
+        return
     gemini_review(db, cfg, clip_id)  # second opinion on the finished video
     row = dict(db.one("SELECT decided_by, ai_notes FROM clips WHERE id = ?", (clip_id,)))
     if row.get("decided_by") != "human" and (why := guardrails.off_game(cfg, _notes(row))):
@@ -212,6 +216,21 @@ def check_and_finish(db: DB, cfg: dict, clip_id: int, own_hook: bool) -> None:
         _to_drive(db, cfg, clip_id)
     else:
         log.info("clip %s: you decided on it while it rendered; leaving your decision", clip_id)
+
+
+def finish_upload(db: DB, cfg: dict, clip_id: int, own_hook: bool) -> None:
+    """An uploaded video's clip: approved right away if the video is on "auto", else it waits for you.
+    Never auto: a clip you re-rendered, one flagged unsafe, or one Claude didn't write."""
+    row = dict(db.one("SELECT * FROM clips WHERE id = ?", (clip_id,)))
+    up = db.one("SELECT mode FROM uploads WHERE path = ?", (row["source"],))
+    notes = _notes(row)
+    fields = {"status": "ready"}
+    if (own_hook and up and up["mode"] == "auto" and not notes.get("unsafe")
+            and notes.get("source", "template") != "template"):
+        fields = {"status": "approved", "decided_by": "upload", "decided_at": time.time(),
+                  "decision_note": "Posting automatically (you uploaded this video on auto)"}
+    if _finish(db, clip_id, **fields):
+        _to_drive(db, cfg, clip_id)
 
 
 AI_REDOS = 3            # tries per clip at a step Claude/Gemini couldn't do
@@ -380,7 +399,7 @@ def render_final(db: DB, cfg: dict, clip_id: int, ch: dict, src: Path, start: fl
     out_dir = clips_dir(cfg) / f"{clip_id:05d}"
     out_dir.mkdir(parents=True, exist_ok=True)
     ass_path = None
-    if capcfg.get("enabled", True):
+    if capcfg.get("enabled", True) and ch.get("captions", True):
         credit = ch.get("credit") or f"twitch.tv/{ch.get('login', '')}"
         take = ""
         if capcfg.get("take_overlay", True):  # our own commentary on screen: not a bare repost
@@ -565,7 +584,7 @@ def drop_stale(db: DB, cfg: dict, now: float | None = None) -> int:
     now = now or time.time()
     return db.execute(
         "UPDATE clips SET status = 'rejected', decided_by = 'auto', decided_at = ?, updated_at = ?, "
-        "decision_note = ? WHERE status = 'queued' AND created_at < ?",
+        "decision_note = ? WHERE status = 'queued' AND channel != 'uploads' AND created_at < ?",
         (now, now, f"Stale: waited over {minutes:g} min to render while better clips went first",
          now - minutes * 60)).rowcount
 

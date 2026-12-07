@@ -50,6 +50,22 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 Then open http://127.0.0.1:8765. Clips appear under **ready** about a minute after a spike. Edit the hook (Save + re-render burns the new one in), fix the caption, then **Approve**. The scheduler posts approved clips to each platform in `[posting].platforms`, one at a time, respecting the daily caps and minimum gap.
 
+## Uploaded videos
+
+The **📤 Uploads** tab on the dashboard turns a video you upload into shorts: Claude picks the moments from what is said (English speech model). Nothing is burned into the picture unless you set `captions = true` under `[uploads]`. Choose per video whether you approve each short or it posts on its own after the undo window. Use only videos you have the right to post.
+
+They post to their own accounts, never the streamers'. Connect them once:
+
+1. YouTube: `clipper auth youtube --channel uploads`, and pick the new channel.
+2. Instagram: link the new Professional account to a Facebook Page, make a new `IG_ACCESS_TOKEN` with that Page selected too, run `clipper instagram-accounts`, then add to `config.toml`:
+
+```toml
+[uploads]
+instagram_user_id = "..."
+```
+
+3. Redeploy. Until then, approved shorts wait.
+
 ## Run it in the cloud
 
 The same code runs on any Ubuntu server in Docker, behind Caddy with automatic HTTPS and a dashboard password. Current setup: Oracle Cloud, Oracle Linux 9 (4 vCPU, 15 GB), 100 GB disk, IP `129.225.126.90`, dashboard at **https://clipper.vsrppl.com** (user `admin`, password in `secrets/dashboard.txt`).

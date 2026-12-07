@@ -47,6 +47,10 @@ textarea{min-height:70px;resize:vertical}
 .actions{display:flex;gap:8px;margin-top:4px}
 .actions button{flex:1;border:0;border-radius:8px;padding:9px;font-weight:600;cursor:pointer}
 .approve{background:var(--ok);color:#06210f}.reject{background:#2a2d35;color:var(--text)}.rerender{background:#2a2d35;color:var(--accent)}
+#up{margin:16px 16px 0;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:640px;display:flex;flex-direction:column;gap:8px}
+#up[hidden]{display:none}#up select{background:#0f1115;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px}
+#up button{align-self:flex-start;border:0;border-radius:8px;padding:9px 18px;font-weight:600;cursor:pointer;background:var(--ok);color:#06210f}
+#up button:disabled{opacity:.5}#up progress{width:100%}
 .empty{color:var(--mute);padding:40px;text-align:center;grid-column:1/-1}
 .pill.auto{color:#111;background:var(--accent);border-color:var(--accent)}
 .decision{font-size:12px;border-left:3px solid var(--accent);padding:4px 8px;background:#1d2026;color:var(--text)}
@@ -62,6 +66,20 @@ a{color:var(--accent)}
   <nav id="tabs"></nav>
   <div id="watch"></div>
 </header>
+<form id="up" hidden onsubmit="upload(event)">
+  <label for="upfile">Video</label><input id="upfile" type="file" accept="video/mp4,video/quicktime,video/webm,.mkv,.m4v" required>
+  <div class="row">
+    <label for="upmode">Posting</label><select id="upmode"><option value="approve">I approve, then it posts</option><option value="auto">Fully automatic</option><option value="save">Just save it, no shorts</option></select>
+    <label for="upcount">Shorts</label><select id="upcount"><option>3</option><option selected>5</option><option>8</option><option>10</option></select>
+    <label for="upsec">Max length</label><select id="upsec"><option value="30">30 s</option><option value="45">45 s</option><option value="60" selected>60 s</option><option value="90">90 s</option></select>
+  </div>
+  <label for="upnote">About this video (optional, helps pick moments and write captions)</label><input id="upnote" maxlength="500">
+  <button id="upbtn">Upload</button>
+  <progress id="upbar" max="100" value="0" hidden></progress>
+  <div class="note" id="upmsg" role="status"></div>
+  <div class="note" id="upaccounts"></div>
+  <div class="note" id="uplist"></div>
+</form>
 <main id="grid"></main>
 <script>
 const TABS=["ready","approved","posted","queued","rendering","rejected","failed"];
@@ -80,6 +98,26 @@ function setTab(t){tab=t;load()}
 // campaign tabs: see one campaign's clips at a time (remembered in this browser)
 let camp="all";try{camp=localStorage.getItem("camp")||"all"}catch(e){}
 function setCamp(c){camp=c;try{localStorage.setItem("camp",c)}catch(e){}load()}
+function upload(e){
+  e.preventDefault();
+  const $=id=>document.getElementById(id),f=$("upfile").files[0];if(!f)return;
+  const q=new URLSearchParams({name:f.name,mode:$("upmode").value,count:$("upcount").value,seconds:$("upsec").value,note:$("upnote").value});
+  const x=new XMLHttpRequest();x.open("POST","/api/uploads?"+q);
+  $("upbtn").disabled=true;$("upbar").hidden=false;$("upmsg").textContent="Uploading, keep this page open…";
+  x.upload.onprogress=p=>{if(p.lengthComputable)$("upbar").value=100*p.loaded/p.total};
+  x.onloadend=()=>{$("upbtn").disabled=false;$("upbar").hidden=true;
+    let r={};try{r=JSON.parse(x.responseText)}catch(e){}
+    if(x.status===200){$("upmsg").textContent="Uploaded.";$("up").reset();load()}
+    else $("upmsg").textContent="Upload failed: "+(r.error||x.status||"connection lost")};
+  x.send(f);
+}
+async function uploadStatus(){
+  document.getElementById("up").hidden=camp!=="uploads";
+  if(camp!=="uploads")return;
+  const s=await fetch("/api/uploads").then(r=>r.json());
+  document.getElementById("upaccounts").textContent=Object.entries(s.accounts).map(([k,v])=>`${k}: ${v?"connected":"not connected yet (approved shorts wait)"}`).join(" · ");
+  document.getElementById("uplist").innerHTML=s.uploads.map(u=>`<div>${esc(u.name)}: ${esc(u.status)}${u.status==="done"?`, ${u.clips} shorts`:""} ${u.mode==="save"?"":u.mode==="auto"?"(automatic)":"(approve first)"}${u.error?" · "+esc(u.error):""}</div>`).join("");
+}
 function camps(list,all){
   if(camp!=="all"&&!list.some(c=>c.id===camp))camp="all";
   const sel=list.find(c=>c.id===camp);
@@ -93,6 +131,7 @@ async function load(){
   document.getElementById("stats").innerHTML=`<b>${sum.posts}</b> posts · <b>${sum.views.toLocaleString()}</b> views · est <b>$${sum.est_usd.toFixed(2)}</b> · auto-approve <b>${a.enabled?"ON":"off"}</b>${a.enabled?` ${a.today}/${a.limit} today · history ${a.history}/${a.min_history}`:""}`;
   document.getElementById("watch").textContent=(sum.watchers||[]).join("  |  ");
   tabs(camps(sum.campaigns||[],sum.clips||{}));
+  uploadStatus();
   const g=document.getElementById("grid");
   if(!clips.length){g.innerHTML=`<div class="empty">No ${tab} clips${camp==="all"?"":" in this campaign"}.</div>`;return}
   g.innerHTML=clips.map(c=>{
@@ -112,7 +151,7 @@ async function load(){
           ${n.gemini&&n.gemini.age_risk&&n.gemini.age_risk!=="none"?`<span class="pill ${esc(n.gemini.age_risk)}" title="${esc(n.gemini.age_reason||"")}">18+ risk: ${esc(n.gemini.age_risk)}</span>`:""}
           ${n.gemini&&n.gemini.is_gta6===false?'<span class="pill high">NOT GTA 6?</span>':""}
           ${(n.music_heavy||(n.gemini&&["possible","likely"].includes(n.gemini.music)))?`<span class="pill ${n.music_heavy||n.gemini.music==="likely"?"high":"low"}" title="${esc((n.gemini&&n.gemini.music_reason)||"")}">🎵 music: ${esc(n.music_heavy?"heavy":n.gemini.music)}</span>`:""}
-          ${c.decided_by?`<span class="pill ${c.decided_by==="auto"?"auto":""}">${c.decided_by==="auto"?"AI":"you"}: ${esc(c.status)}</span>`:""}
+          ${c.decided_by?`<span class="pill ${c.decided_by==="auto"?"auto":""}">${c.decided_by==="auto"?"AI":c.decided_by==="upload"?"auto-post":"you"}: ${esc(c.status)}</span>`:""}
           ${c.drive_url?`<a class="pill" href="${esc(c.drive_url)}" target="_blank" rel="noopener">☁️ Drive</a>`:""}
           ${c.expected_views?`<span class="pill">~${Number(c.expected_views).toLocaleString()} views expected</span>`:""}</div>
         ${c.waiting&&c.waiting.length?`<div class="decision"><b>⏳ Next upload</b>${c.waiting.map(w=>"<br>"+esc(w)).join("")}</div>`:""}
@@ -224,7 +263,10 @@ def make_handler(db: DB, cfg: dict, watchers: list):
                 camp = parse_qs(url.query).get("campaign", ["all"])[0]
                 where, params = "status = ?", [status]
                 active = [c["id"] for c in cfg.get("campaigns", []) if c.get("active")]
-                if camp == "none":  # no campaign, or one that's no longer active
+                if camp == "uploads":
+                    where += " AND channel = 'uploads'"
+                elif camp == "none":  # no campaign, or one that's no longer active
+                    where += " AND channel != 'uploads'"
                     where += f" AND COALESCE(campaign_id, '') NOT IN ({','.join('?' * len(active)) or "''"})"
                     params += active
                 elif camp != "all":
@@ -279,13 +321,24 @@ def make_handler(db: DB, cfg: dict, watchers: list):
                 from . import stats
 
                 self._json(stats.build(db, cfg))
+            elif url.path == "/api/uploads":
+                from .publishers import channel_account
+
+                ch = config_mod.channel(cfg, "uploads")
+                self._json({
+                    "accounts": {name: bool(channel_account(cfg, ch, key) and key in cfg["posting"]["platforms"])
+                                 for key, name in (("youtube", "YouTube"), ("instagram", "Instagram"))},
+                    "uploads": [dict(r) for r in db.query(
+                        "SELECT name, mode, status, clips, error FROM uploads ORDER BY id DESC LIMIT 10")],
+                })
             elif url.path == "/api/summary":
                 s = scheduler.earnings_summary(db, cfg)
                 s["watchers"] = [f"{w.login}: {w.status}" for w in watchers]
                 s["auto"] = autoapprove.status(db, cfg)
                 # one tab per campaign: clip counts by status, so you check and submit one campaign at a time
                 counts: dict[str, dict[str, int]] = {}
-                for r in db.query("SELECT campaign_id, status, COUNT(*) AS n FROM clips GROUP BY campaign_id, status"):
+                for r in db.query("SELECT campaign_id, status, COUNT(*) AS n FROM clips WHERE channel != 'uploads' "
+                                  "GROUP BY campaign_id, status"):
                     counts.setdefault(r["campaign_id"] or "", {})[r["status"]] = r["n"]
                 camps = [{"id": c["id"], "name": c.get("name") or c["id"], "url": c.get("url", ""),
                           "counts": counts.pop(c["id"], {})} for c in cfg.get("campaigns", []) if c.get("active")]
@@ -295,6 +348,9 @@ def make_handler(db: DB, cfg: dict, watchers: list):
                         leftover[st] = leftover.get(st, 0) + n
                 if leftover:
                     camps.append({"id": "none", "name": "No campaign", "url": "", "counts": leftover})
+                camps.append({"id": "uploads", "name": "📤 Uploads", "url": "", "counts": {
+                    r["status"]: r["n"] for r in db.query(
+                        "SELECT status, COUNT(*) AS n FROM clips WHERE channel = 'uploads' GROUP BY status")}})
                 s["campaigns"] = camps
                 self._json(s)
             elif m := re.fullmatch(r"/media/(\d+)\.mp4", url.path):
@@ -327,6 +383,19 @@ def make_handler(db: DB, cfg: dict, watchers: list):
                 self.send_error(HTTPStatus.FORBIDDEN)
                 return
             path = urlparse(self.path).path
+            if path == "/api/uploads":
+                from . import uploads
+
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                try:
+                    upload_id = uploads.save(
+                        db, cfg, self.rfile, int(self.headers.get("Content-Length") or 0), q.get("name", ""),
+                        q.get("mode", ""), int(q.get("count", 5)), int(q.get("seconds", 60)), q.get("note", ""))
+                except ValueError as exc:
+                    self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._json({"ok": True, "id": upload_id})
+                return
             if pm := re.fullmatch(r"/api/posts/(\d+)", path):
                 post = db.one("SELECT * FROM posts WHERE id = ?", (int(pm.group(1)),))
                 body = self._body()

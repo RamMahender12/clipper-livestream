@@ -224,6 +224,9 @@ def cmd_run(args, cfg, review_only: bool = False) -> int:
                         float(cfg["record"]["retain_minutes"]) * 60, stop).start()
     for i in range(int(cfg["clip"]["render_workers"])):
         pipeline.RenderWorker(db, cfg, stop, i).start()
+    from .uploads import UploadWorker
+
+    UploadWorker(db, cfg, stop).start()
     if not review_only and not args.no_post:
         scheduler.Scheduler(db, cfg, stop).start()
         if notify.configured() and cfg["digest"].get("enabled"):

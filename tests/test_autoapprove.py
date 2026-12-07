@@ -341,7 +341,7 @@ class ReviewApiTests(unittest.TestCase):
         self.assertEqual(len(get("/api/clips?status=ready&campaign=none")), 2)  # inactive + no campaign
         self.assertEqual(len(get("/api/clips?status=ready")), 4)
         tabs = {c["id"]: c["counts"] for c in get("/api/summary")["campaigns"]}
-        self.assertEqual(tabs, {"speedcamp": {"ready": 2}, "none": {"ready": 2}})
+        self.assertEqual(tabs, {"speedcamp": {"ready": 2}, "none": {"ready": 2}, "uploads": {}})
 
 
 if __name__ == "__main__":

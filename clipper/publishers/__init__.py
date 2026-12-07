@@ -66,6 +66,8 @@ def account_cfg(cfg: dict, channel_cfg: dict | None, platform: str) -> tuple[dic
     section, key, _ = spec
     out = dict(cfg)
     out[section] = {**cfg.get(section, {}), key: account}
+    if platform == "youtube" and channel_cfg.get("youtube_category_id"):
+        out[section]["category_id"] = channel_cfg["youtube_category_id"]
     return out, account
 
 

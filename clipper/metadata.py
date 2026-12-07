@@ -32,6 +32,23 @@ Write:
 
 Keep the voice short, punchy and funny, never mean. Don't invent events that the transcript and chat don't support."""
 
+UPLOAD_PROMPT = """You write packaging for short vertical clips (Reels, Shorts) cut from a longer video the page owner uploaded.
+
+What you get: what the owner said about the video and why this moment was picked, and the clip transcript (auto-generated, may contain errors).
+
+Write:
+- hook: on-screen text for the first 3 seconds, at most 7 words. It must make a scrolling viewer stop and be true to the clip.
+- title: at most 70 characters, for YouTube Shorts.
+- caption: 1-2 short lines for Instagram, ending with a short question to the viewer that invites a comment.
+- hashtags: 3-5 relevant tags without spaces.
+- take: the page's own one-line commentary, at most 80 characters, shown on screen after the hook. It adds something; it never restates the hook.
+- spoiler_risk: "none" unless the clip gives away the ending of a film, show or game.
+- unsafe: true if the clip contains slurs, harassment of a real person, sexual content, or anything that breaks Instagram or YouTube community guidelines.
+- quality: 1-10, how likely a stranger watches to the end.
+- why: one short sentence on what the moment is.
+
+Don't invent anything the transcript and the owner's note don't support."""
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -148,6 +165,8 @@ def generate(
     context: str = "",
 ) -> ClipMeta:
     ai = cfg["ai"]
+    if channel_cfg.get("login") == "uploads":
+        return _generate_upload(cfg, transcript, context)
     rules = "none (unpaid)"
     req = required_tags(channel_cfg, campaign)
     if campaign or req or channel_cfg.get("rules"):
@@ -199,3 +218,18 @@ def generate(
         why=data["why"],
         source=model,
     )
+
+
+def _generate_upload(cfg: dict, transcript: str, context: str) -> ClipMeta:
+    user = (f"About the video and moment: {context or '(not given)'}\n"
+            f"Transcript:\n<transcript>\n{transcript.strip() or '(no speech detected)'}\n</transcript>")
+    data, model = call_json(cfg, UPLOAD_PROMPT, user, SCHEMA, purpose="packaging",
+                            thinking=cfg["ai"].get("thinking", "off"))
+    if data is None:  # held for you: filler never posts
+        return ClipMeta(hook="Watch this", title="Watch this", caption="Watch till the end", hashtags=["shorts"],
+                        unsafe=model == "refusal", quality=3, why="template (AI unavailable)", ai_error=model)
+    return ClipMeta(
+        hook=data["hook"][:60], title=data["title"][:100], caption=data["caption"],
+        hashtags=[t.lstrip("#").replace(" ", "") for t in data["hashtags"] if t.strip()][:6],
+        take=data["take"], spoiler_risk=data["spoiler_risk"], unsafe=bool(data["unsafe"]),
+        quality=max(0, min(10, int(data["quality"]))), why=data["why"], source=model)

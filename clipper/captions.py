@@ -31,7 +31,7 @@ def _whisper_json(media: Path, model: Path, start: float = 0.0, duration: float 
         if duration:
             cmd += ["-t", f"{duration:.3f}"]
         cmd += ["-i", str(media), "-vn", "-ac", "1", "-ar", "16000", str(wav)]
-        tools.run(cmd, timeout=120)
+        tools.run(cmd, timeout=max(120, duration or 0))  # whole uploaded videos run long
         base = Path(tmp) / "out"
         wcmd = [
             tools.whisper_cli(), "-m", str(model), "-f", str(wav),
@@ -40,7 +40,7 @@ def _whisper_json(media: Path, model: Path, start: float = 0.0, duration: float 
         dtw = _dtw_preset(model)
         if dtw:
             wcmd += ["-dtw", dtw]
-        tools.run(wcmd, timeout=600)
+        tools.run(wcmd, timeout=max(600, 4 * (duration or 0)))
         data = json.loads((base.with_suffix(".json")).read_text(encoding="utf-8", errors="replace"))
     return data
 

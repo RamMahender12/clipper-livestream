@@ -80,7 +80,7 @@ def debug(cfg: dict, token: str) -> dict:
 def ig_accounts(cfg: dict) -> dict[str, str]:
     """Instagram account id -> channel login, for every channel that posts to Instagram."""
     out = {}
-    for ch in cfg.get("channels", []):
+    for ch in [*cfg.get("channels", []), config_mod.channel(cfg, config_mod.UPLOADS)]:
         ig = str(ch.get("instagram_user_id") or "").strip()
         if ig:
             out[ig] = ch["login"]
